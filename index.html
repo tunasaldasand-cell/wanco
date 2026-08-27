@@ -2,213 +2,1654 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>わんこジャンプ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#8fd8ff">
+<title>わんこダッシュ</title>
+
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9edcff;font-family:-apple-system,sans-serif;touch-action:none}
-canvas{display:block;width:100%;height:100%}
-#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-.card{background:#fff;padding:25px;border-radius:25px;text-align:center;width:280px;box-shadow:0 10px 30px #0004}
-button{font-size:22px;font-weight:bold;color:white;background:#ff9418;border:0;border-radius:30px;padding:15px 30px}
-#score{position:fixed;top:20px;left:20px;font-size:20px;font-weight:bold}
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#8fd8ff;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;
+  touch-action:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+
+canvas{
+  display:block;
+  width:100vw;
+  height:100vh;
+}
+
+#hud{
+  position:fixed;
+  top:max(14px,env(safe-area-inset-top));
+  left:16px;
+  right:16px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  color:#17324a;
+  font-weight:900;
+  font-size:18px;
+  text-shadow:0 2px 0 rgba(255,255,255,.9);
+  pointer-events:none;
+}
+
+.pill{
+  background:rgba(255,255,255,.78);
+  backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.8);
+  border-radius:999px;
+  padding:8px 13px;
+  box-shadow:0 6px 18px rgba(37,83,107,.12);
+}
+
+#ui{
+  position:fixed;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+}
+
+.card{
+  width:min(330px,82vw);
+  text-align:center;
+  background:rgba(255,255,255,.94);
+  border-radius:30px;
+  padding:28px 24px;
+  box-shadow:0 22px 60px rgba(32,73,99,.20);
+}
+
+h1{
+  margin:0 0 8px;
+  font-size:32px;
+  color:#17324a;
+}
+
+p{
+  margin:8px 0 0;
+  line-height:1.55;
+  color:#496679;
+}
+
+button{
+  width:100%;
+  margin-top:18px;
+  border:0;
+  border-radius:999px;
+  padding:15px 20px;
+  font-size:21px;
+  font-weight:900;
+  color:white;
+  background:linear-gradient(#ffae3d,#ff8c1a);
+  box-shadow:0 8px 0 #d96d0b;
+}
+
+button:active{
+  transform:translateY(4px);
+  box-shadow:0 4px 0 #d96d0b;
+}
+
+.small{
+  font-size:13px;
+  color:#718899;
+  margin-top:14px;
+}
 </style>
 </head>
+
 <body>
 
 <canvas id="game"></canvas>
-<div id="score">SCORE 0</div>
+
+<div id="hud">
+  <div class="pill" id="score">SCORE 0</div>
+  <div class="pill" id="best">BEST 0</div>
+</div>
 
 <div id="ui">
-<div class="card">
-<h1>🐶 わんこジャンプ</h1>
-<p>画面をタップして<br>木箱をよけよう！</p>
-<button id="start">ゲームスタート</button>
-</div>
+  <div class="card">
+    <h1>🐩 わんこダッシュ</h1>
+    <p>
+      タップでジャンプ！<br>
+      障害物をよけて走り続けよう。
+    </p>
+    <button id="startBtn">ゲームスタート</button>
+    <div class="small">
+      ジャンプ中は脚が大きく開きます
+    </div>
+  </div>
 </div>
 
 <script>
-const c=document.getElementById("game");
-const x=c.getContext("2d");
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
 const ui=document.getElementById("ui");
-const sc=document.getElementById("score");
+const scoreEl=document.getElementById("score");
+const bestEl=document.getElementById("best");
+const startBtn=document.getElementById("startBtn");
 
-let W,H,g,play=false,score=0,boxes=[],timer=0,last=0;
-let dog={x:60,y:0,w:48,h:42,v:0,ground:true};
+let W=0;
+let H=0;
+let DPR=1;
+let ground=0;
 
-function size(){
- let d=devicePixelRatio||1;
- W=innerWidth;H=innerHeight;
- c.width=W*d;c.height=H*d;
- x.setTransform(d,0,0,d,0,0);
- g=H*.78;
- dog.y=g-dog.h;
-}
-size();
-addEventListener("resize",size);
+let last=0;
+let playing=false;
 
-function start(){
- score=0;boxes=[];timer=50;
- dog.y=g-dog.h;dog.v=0;dog.ground=true;
- play=true;ui.style.display="none";
-}
+let score=0;
+let best=Number(localStorage.getItem("wancoBest2")||0);
 
-document.getElementById("start").onclick=start;
+let speed=6;
+let spawnTimer=70;
+let world=0;
+let shake=0;
 
-function jump(){
- if(play&&dog.ground){
-  dog.v=-15;
-  dog.ground=false;
- }
-}
-c.addEventListener("pointerdown",jump);
+const dog={
+  x:78,
+  y:0,
+  w:76,
+  h:58,
+  vy:0,
+  onGround:true,
+  phase:0,
+  squash:0
+};
 
-function end(){
- play=false;
- ui.innerHTML='<div class="card"><h1>🐶 '+Math.floor(score)+'点！</h1><p>もう一度挑戦！</p><button onclick="location.reload()">もう一度</button></div>';
- ui.style.display="flex";
-}
+const obstacles=[];
+const particles=[];
+const clouds=[];
+const flowers=[];
 
-function update(dt){
- if(!play)return;
- let f=Math.min(dt/16.7,2);
-
- dog.v+=.85*f;
- dog.y+=dog.v*f;
-
- if(dog.y>=g-dog.h){
-  dog.y=g-dog.h;
-  dog.v=0;
-  dog.ground=true;
- }
-
- timer-=f;
- if(timer<0){
-  let h=35+Math.random()*30;
-  boxes.push({x:W+20,y:g-h,w:35,h:h});
-  timer=65+Math.random()*40;
- }
-
- for(let b of boxes){
-  b.x-=6*f;
-  if(dog.x<b.x+b.w &&
-     dog.x+dog.w>b.x &&
-     dog.y<b.y+b.h &&
-     dog.y+dog.h>b.y) end();
- }
-
- boxes=boxes.filter(b=>b.x>-50);
- score+=.04*f;
- sc.textContent="SCORE "+Math.floor(score);
-}
-
-function draw(){
- let sky=x.createLinearGradient(0,0,0,H);
- sky.addColorStop(0,"#82d7ff");
- sky.addColorStop(.75,"#e8f9ff");
- sky.addColorStop(.751,"#91d45d");
- sky.addColorStop(1,"#62ad3e");
- x.fillStyle=sky;x.fillRect(0,0,W,H);
-
- x.fillStyle="#55a037";
- x.fillRect(0,g,W,H-g);
-
- for(let b of boxes){
-  x.fillStyle="#a96328";
-  x.fillRect(b.x,b.y,b.w,b.h);
-  x.strokeStyle="#663817";
-  x.lineWidth=3;
-  x.strokeRect(b.x,b.y,b.w,b.h);
- }
-
- let a=dog.x,b=dog.y;
-
-// 体
-x.fillStyle="#fff";
-x.beginPath();
-x.roundRect(a+8,b+12,36,25,10);
-x.fill();
-
-// 頭
-x.beginPath();
-x.arc(a+16,b+14,14,0,Math.PI*2);
-x.fill();
-
-// 耳
-x.fillStyle="#ddd";
-x.beginPath();
-x.ellipse(a+7,b+13,6,12,-0.3,0,Math.PI*2);
-x.fill();
-
-// 目
-x.fillStyle="#111";
-x.beginPath();
-x.arc(a+20,b+11,2,0,Math.PI*2);
-x.fill();
-
-// 鼻
-x.beginPath();
-x.arc(a+28,b+16,3,0,Math.PI*2);
-x.fill();
+bestEl.textContent="BEST "+best;
 
 
-// =======================
-// 脚のアニメーション
-// =======================
+/* =========================
+   画面サイズ
+========================= */
 
-x.fillStyle="#eee";
+function resize(){
 
-if(!dog.ground){
+  DPR=Math.min(devicePixelRatio||1,2);
 
-  // ジャンプ中
-  if(dog.v < 0){
+  W=innerWidth;
+  H=innerHeight;
 
-    // 上昇中：前後に大きく脚を広げる
-    x.save();
+  canvas.width=W*DPR;
+  canvas.height=H*DPR;
 
-    // 後ろ脚
-    x.translate(a+16,b+34);
-    x.rotate(0.65);
-    x.fillRect(-4,0,8,18);
-    x.restore();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
 
-    // 前脚
-    x.save();
-    x.translate(a+39,b+32);
-    x.rotate(-0.75);
-    x.fillRect(-3,0,7,19);
-    x.restore();
+  ground=H*.78;
 
-  }else{
-
-    // 下降中：少し曲げる
-    x.save();
-    x.translate(a+17,b+34);
-    x.rotate(0.35);
-    x.fillRect(-3,0,7,14);
-    x.restore();
-
-    x.save();
-    x.translate(a+38,b+33);
-    x.rotate(-0.35);
-    x.fillRect(-3,0,7,14);
-    x.restore();
+  if(dog.onGround){
+    dog.y=ground-dog.h;
   }
 
-}else{
+  makeScenery();
+}
 
-  // 地面にいる時
-  x.fillRect(a+15,b+34,7,10);
-  x.fillRect(a+35,b+34,7,10);
+addEventListener("resize",resize);
+
+
+/* =========================
+   背景の準備
+========================= */
+
+function makeScenery(){
+
+  clouds.length=0;
+
+  for(let i=0;i<6;i++){
+
+    clouds.push({
+      x:Math.random()*W,
+      y:55+Math.random()*H*.28,
+      s:.65+Math.random()*1.25,
+      drift:.10+Math.random()*.18
+    });
+
+  }
+
+  flowers.length=0;
+
+  for(let i=0;i<28;i++){
+
+    flowers.push({
+      x:Math.random()*W,
+      y:ground+18+
+        Math.random()*Math.max(20,H-ground-35),
+      s:.6+Math.random()*.7,
+      type:Math.floor(Math.random()*3)
+    });
+
+  }
 }
+
+resize();
+
+
+/* =========================
+   ゲーム開始
+========================= */
+
+function reset(){
+
+  score=0;
+  speed=6;
+  spawnTimer=90;
+  world=0;
+  shake=0;
+
+  obstacles.length=0;
+  particles.length=0;
+
+  dog.y=ground-dog.h;
+  dog.vy=0;
+  dog.onGround=true;
+  dog.phase=0;
+  dog.squash=0;
+
+  playing=true;
+
+  ui.style.display="none";
+
+  scoreEl.textContent="SCORE 0";
 }
-function loop(t){
-  let dt=t-(last||t);
-  last=t;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
+
+startBtn.onclick=reset;
+
+
+/* =========================
+   ジャンプ
+========================= */
+
+function jump(){
+
+  if(!playing)return;
+
+  if(dog.onGround){
+
+    dog.vy=-15.8;
+
+    dog.onGround=false;
+
+    dog.squash=-.12;
+
+    for(let i=0;i<7;i++){
+
+      dust(
+        dog.x+28,
+        ground-3,
+        -1.4-Math.random()*1.6
+      );
+
+    }
+
+  }
 }
-requestAnimationFrame(loop);
-</script>
-</body>
-</html>
+
+canvas.addEventListener(
+  "pointerdown",
+  e=>{
+    e.preventDefault();
+    jump();
+  }
+);
+
+
+/* =========================
+   土煙
+========================= */
+
+function dust(x,y,vx){
+
+  particles.push({
+
+    x:x,
+    y:y,
+
+    vx:vx+(Math.random()-.5)*1.5,
+
+    vy:-1-Math.random()*2,
+
+    life:1,
+
+    s:3+Math.random()*5
+
+  });
+
+}
+
+
+/* =========================
+   障害物
+========================= */
+
+function spawnObstacle(){
+
+  const r=Math.random();
+
+  if(r<.42){
+
+    obstacles.push({
+
+      type:"box",
+
+      x:W+30,
+      y:ground-48,
+
+      w:48,
+      h:48
+
+    });
+
+  }
+
+  else if(r<.74){
+
+    obstacles.push({
+
+      type:"log",
+
+      x:W+30,
+      y:ground-34,
+
+      w:65,
+      h:34
+
+    });
+
+  }
+
+  else{
+
+    obstacles.push({
+
+      type:"hay",
+
+      x:W+30,
+      y:ground-54,
+
+      w:50,
+      h:54
+
+    });
+
+  }
+
+}
+
+
+/* =========================
+   ゲームオーバー
+========================= */
+
+function endGame(){
+
+  if(!playing)return;
+
+  playing=false;
+
+  shake=8;
+
+  best=Math.max(
+    best,
+    Math.floor(score)
+  );
+
+  localStorage.setItem(
+    "wancoBest2",
+    best
+  );
+
+  bestEl.textContent=
+    "BEST "+best;
+
+  ui.innerHTML=`
+
+    <div class="card">
+
+      <h1>
+        🐩 ${Math.floor(score)}点！
+      </h1>
+
+      <p>
+        もう一度挑戦！
+      </p>
+
+      <button id="retry">
+        もう一度
+      </button>
+
+      <div class="small">
+        BEST ${best}
+      </div>
+
+    </div>
+
+  `;
+
+  ui.style.display="flex";
+
+  document.getElementById("retry").onclick=()=>{
+    location.reload();
+  };
+
+}
+
+
+/* =========================
+   更新処理
+========================= */
+
+function update(dt){
+
+  const f=Math.min(
+    dt/16.67,
+    2
+  );
+
+  world+=speed*f;
+
+
+  /* 雲 */
+
+  clouds.forEach(c=>{
+
+    c.x-=c.drift*f;
+
+    if(c.x<-100*c.s){
+
+      c.x=W+120;
+
+    }
+
+  });
+
+
+  /* 花 */
+
+  flowers.forEach(fl=>{
+
+    fl.x-=speed*.18*f;
+
+    if(fl.x<-20){
+
+      fl.x=W+
+        Math.random()*100;
+
+    }
+
+  });
+
+
+  if(!playing){
+
+    updateParticles(f);
+
+    return;
+
+  }
+
+
+  /* 犬 */
+
+  dog.phase+=
+    .34*f*(speed/6);
+
+  dog.vy+=.86*f;
+
+  dog.y+=dog.vy*f;
+
+
+  if(
+    dog.y>=
+    ground-dog.h
+  ){
+
+    if(
+      !dog.onGround &&
+      dog.vy>5
+    ){
+
+      dog.squash=.18;
+
+      for(let i=0;i<9;i++){
+
+        dust(
+          dog.x+35,
+          ground-3,
+          -1.2-
+          Math.random()*2
+        );
+
+      }
+
+    }
+
+    dog.y=
+      ground-dog.h;
+
+    dog.vy=0;
+
+    dog.onGround=true;
+
+  }
+
+  else{
+
+    dog.onGround=false;
+
+  }
+
+
+  dog.squash*=
+    Math.pow(.82,f);
+
+
+  /* 難易度 */
+
+  speed=
+    6+
+    Math.min(
+      6.4,
+      score/90
+    );
+
+
+  /* 障害物生成 */
+
+  spawnTimer-=f;
+
+  if(spawnTimer<=0){
+
+    spawnObstacle();
+
+    spawnTimer=
+      Math.max(
+        50,
+        88+
+        Math.random()*48-
+        score*.06
+      );
+
+  }
+
+
+  /* 障害物移動 */
+
+  for(
+    let i=
+      obstacles.length-1;
+    i>=0;
+    i--
+  ){
+
+    const o=
+      obstacles[i];
+
+    o.x-=speed*f;
+
+
+    if(
+      o.x+o.w<-40
+    ){
+
+      obstacles.splice(
+        i,
+        1
+      );
+
+      score+=5;
+
+      continue;
+
+    }
+
+
+    /* 当たり判定 */
+
+    const px=10;
+    const py=8;
+
+    if(
+
+      dog.x+px
+        <
+      o.x+o.w-4
+
+      &&
+
+      dog.x+
+      dog.w-px
+        >
+      o.x+4
+
+      &&
+
+      dog.y+py
+        <
+      o.y+o.h
+
+      &&
+
+      dog.y+
+      dog.h-py
+        >
+      o.y+5
+
+    ){
+
+      endGame();
+
+    }
+
+  }
+
+
+  /* 走行中の土煙 */
+
+  if(
+
+    dog.onGround
+
+    &&
+
+    Math.sin(
+      dog.phase
+    )>.82
+
+    &&
+
+    Math.random()<.25
+
+  ){
+
+    dust(
+      dog.x+20,
+      ground-2,
+      -2.4
+    );
+
+  }
+
+
+  updateParticles(f);
+
+
+  score+=.035*f;
+
+
+  scoreEl.textContent=
+    "SCORE "+
+    Math.floor(score);
+
+}
+
+
+/* =========================
+   パーティクル更新
+========================= */
+
+function updateParticles(f){
+
+  for(
+    let i=
+      particles.length-1;
+    i>=0;
+    i--
+  ){
+
+    const p=
+      particles[i];
+
+    p.x+=p.vx*f;
+
+    p.y+=p.vy*f;
+
+    p.vy+=.08*f;
+
+    p.life-=.035*f;
+
+    p.s+=.05*f;
+
+
+    if(
+      p.life<=0
+    ){
+
+      particles.splice(
+        i,
+        1
+      );
+
+    }
+
+  }
+
+}
+
+
+/* =========================
+   角丸四角
+========================= */
+
+function rr(
+  x,
+  y,
+  w,
+  h,
+  r
+){
+
+  const R=
+    Math.min(
+      r,
+      w/2,
+      h/2
+    );
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    x+R,
+    y
+  );
+
+  ctx.arcTo(
+    x+w,
+    y,
+    x+w,
+    y+h,
+    R
+  );
+
+  ctx.arcTo(
+    x+w,
+    y+h,
+    x,
+    y+h,
+    R
+  );
+
+  ctx.arcTo(
+    x,
+    y+h,
+    x,
+    y,
+    R
+  );
+
+  ctx.arcTo(
+    x,
+    y,
+    x+w,
+    y,
+    R
+  );
+
+  ctx.closePath();
+
+}
+
+
+/* =========================
+   雲
+========================= */
+
+function drawCloud(c){
+
+  ctx.save();
+
+  ctx.globalAlpha=.84;
+
+  ctx.fillStyle="#fff";
+
+  const x=c.x;
+  const y=c.y;
+  const s=c.s;
+
+  ctx.beginPath();
+
+  ctx.arc(
+    x,
+    y,
+    20*s,
+    0,
+    Math.PI*2
+  );
+
+  ctx.arc(
+    x+22*s,
+    y-10*s,
+    17*s,
+    0,
+    Math.PI*2
+  );
+
+  ctx.arc(
+    x+45*s,
+    y,
+    22*s,
+    0,
+    Math.PI*2
+  );
+
+  ctx.arc(
+    x+22*s,
+    y+5*s,
+    25*s,
+    0,
+    Math.PI*2
+  );
+
+  ctx.fill();
+
+  ctx.restore();
+
+}
+
+
+/* =========================
+   背景
+========================= */
+
+function drawBackground(){
+
+  const sky=
+    ctx.createLinearGradient(
+      0,
+      0,
+      0,
+      H
+    );
+
+  sky.addColorStop(
+    0,
+    "#86d5ff"
+  );
+
+  sky.addColorStop(
+    .56,
+    "#dff6ff"
+  );
+
+  sky.addColorStop(
+    .561,
+    "#bfe88a"
+  );
+
+  sky.addColorStop(
+    1,
+    "#78bf4d"
+  );
+
+  ctx.fillStyle=sky;
+
+  ctx.fillRect(
+    0,
+    0,
+    W,
+    H
+  );
+
+
+  clouds.forEach(
+    drawCloud
+  );
+
+
+  /* 遠くの丘 */
+
+  const off=
+    (world*.08)%240;
+
+  ctx.fillStyle=
+    "#9bd77d";
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    -250-off,
+    ground
+  );
+
+  for(
+    let xx=-250-off;
+    xx<W+300;
+    xx+=120
+  ){
+
+    ctx.quadraticCurveTo(
+
+      xx+60,
+
+      ground-
+      82-
+      (Math.floor(xx/120)%2)*20,
+
+      xx+120,
+
+      ground
+
+    );
+
+  }
+
+  ctx.lineTo(
+    W+300,
+    H
+  );
+
+  ctx.lineTo(
+    -300,
+    H
+  );
+
+  ctx.closePath();
+
+  ctx.fill();
+
+
+  /* 手前の丘 */
+
+  const off2=
+    (world*.16)%180;
+
+  ctx.fillStyle=
+    "#82c866";
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    -200-off2,
+    ground+12
+  );
+
+  for(
+    let xx=-200-off2;
+    xx<W+250;
+    xx+=90
+  ){
+
+    ctx.quadraticCurveTo(
+
+      xx+45,
+
+      ground-
+      45-
+      (Math.floor(xx/90)%2)*12,
+
+      xx+90,
+
+      ground+10
+
+    );
+
+  }
+
+  ctx.lineTo(
+    W+250,
+    H
+  );
+
+  ctx.lineTo(
+    -250,
+    H
+  );
+
+  ctx.closePath();
+
+  ctx.fill();
+
+
+  /* 地面 */
+
+  ctx.fillStyle=
+    "#70b948";
+
+  ctx.fillRect(
+    0,
+    ground,
+    W,
+    H-ground
+  );
+
+
+  /* 草 */
+
+  ctx.strokeStyle=
+    "#5da53a";
+
+  ctx.lineWidth=2;
+
+  for(
+    let xx=
+      -10-
+      (world%18);
+    xx<W+20;
+    xx+=18
+  ){
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+      xx,
+      ground+4
+    );
+
+    ctx.lineTo(
+      xx+4,
+      ground-7
+    );
+
+    ctx.moveTo(
+      xx+5,
+      ground+4
+    );
+
+    ctx.lineTo(
+      xx+11,
+      ground-5
+    );
+
+    ctx.stroke();
+
+  }
+
+
+  /* 花 */
+
+  flowers.forEach(fl=>{
+
+    ctx.save();
+
+    ctx.translate(
+      fl.x,
+      fl.y
+    );
+
+    ctx.scale(
+      fl.s,
+      fl.s
+    );
+
+    ctx.strokeStyle=
+      "#3d8b33";
+
+    ctx.lineWidth=2;
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+      0,
+      7
+    );
+
+    ctx.lineTo(
+      0,
+      -4
+    );
+
+    ctx.stroke();
+
+
+    if(fl.type===0){
+
+      ctx.fillStyle=
+        "#ffffff";
+
+    }
+
+    else if(
+      fl.type===1
+    ){
+
+      ctx.fillStyle=
+        "#ffe36b";
+
+    }
+
+    else{
+
+      ctx.fillStyle=
+        "#ffd0e4";
+
+    }
+
+
+    for(
+      let i=0;
+      i<5;
+      i++
+    ){
+
+      const angle=
+        i*
+        Math.PI*
+        2/5;
+
+      ctx.beginPath();
+
+      ctx.arc(
+
+        Math.cos(angle)*4,
+
+        Math.sin(angle)*4-6,
+
+        2.6,
+
+        0,
+
+        Math.PI*2
+
+      );
+
+      ctx.fill();
+
+    }
+
+
+    ctx.fillStyle=
+      "#f4a62a";
+
+    ctx.beginPath();
+
+    ctx.arc(
+      0,
+      -6,
+      2,
+      0,
+      Math.PI*2
+    );
+
+    ctx.fill();
+
+    ctx.restore();
+
+  });
+
+}
+
+
+/* =========================
+   犬の影
+========================= */
+
+function drawShadow(){
+
+  const height=
+    Math.max(
+      0,
+      ground-
+      (dog.y+dog.h)
+    );
+
+  const s=
+    Math.max(
+      .45,
+      1-height/180
+    );
+
+  ctx.save();
+
+  ctx.globalAlpha=
+    .18*s;
+
+  ctx.fillStyle=
+    "#214d2c";
+
+  ctx.beginPath();
+
+  ctx.ellipse(
+
+    dog.x+39,
+
+    ground+4,
+
+    31*s,
+
+    8*s,
+
+    0,
+
+    0,
+
+    Math.PI*2
+
+  );
+
+  ctx.fill();
+
+  ctx.restore();
+
+}
+
+
+/* =========================
+   犬の脚
+========================= */
+
+function limb(
+  xx,
+  yy,
+  len,
+  angle,
+  width
+){
+
+  ctx.save();
+
+  ctx.translate(
+    xx,
+    yy
+  );
+
+  ctx.rotate(
+    angle
+  );
+
+  ctx.strokeStyle=
+    "#ececec";
+
+  ctx.lineWidth=
+    width;
+
+  ctx.lineCap=
+    "round";
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    0,
+    0
+  );
+
+  ctx.lineTo(
+    0,
+    len
+  );
+
+  ctx.stroke();
+
+
+  /* 足先 */
+
+  ctx.fillStyle=
+    "#ffffff";
+
+  ctx.beginPath();
+
+  ctx.ellipse(
+
+    0,
+
+    len+2,
+
+    width*.48,
+
+    width*.32,
+
+    0,
+
+    0,
+
+    Math.PI*2
+
+  );
+
+  ctx.fill();
+
+  ctx.restore();
+
+}
+
+
+/* =========================
+   犬
+========================= */
+
+function drawDog(){
+
+  const a=dog.x;
+  const b=dog.y;
+
+  const run=
+    Math.sin(
+      dog.phase
+    );
+
+  const bob=
+    dog.onGround
+    ?
+    Math.sin(
+      dog.phase*2
+    )*1.6
+    :
+    0;
+
+
+  ctx.save();
+
+  ctx.translate(
+    a+38,
+    b+30+bob
+  );
+
+
+  /* ジャンプ時の伸び縮み */
+
+  let sx=1;
+  let sy=1;
+
+  if(!dog.onGround){
+
+    sy=1.04;
+    sx=.98;
+
+    if(
+      Math.abs(
+        dog.vy
+      )<2
+    ){
+
+      sx=1.05;
+      sy=.96;
+
+    }
+
+  }
+
+  else if(
+    Math.abs(
+      dog.squash
+    )>.01
+  ){
+
+    sx=
+      1+
+      dog.squash;
+
+    sy=
+      1-
+      dog.squash*.7;
+
+  }
+
+  ctx.scale(
+    sx,
+    sy
+  );
+
+
+  /* 尻尾 */
+
+  ctx.save();
+
+  ctx.translate(
+    -30,
+    -7
+  );
+
+  ctx.rotate(
+    -.85+
+    Math.sin(
+      dog.phase*.7
+    )*.18
+  );
+
+  ctx.strokeStyle=
+    "#f0f0f0";
+
+  ctx.lineWidth=10;
+
+  ctx.lineCap=
+    "round";
+
+  ctx.beginPath();
+
+  ctx.moveTo(
+    0,
+    0
+  );
+
+  ctx.quadraticCurveTo(
+    -14,
+    -14,
+    -19,
+    -2
+  );
+
+  ctx.stroke();
+
+  ctx.restore();
+
+
+  /* 奥側の脚 */
+
+  if(dog.onGround){
+
+    limb(
+      -18,
+      10,
+      22,
+      .35*run,
+      8
+    );
+
+    limb(
+      17,
+      10,
+      22,
+      -.35*run,
+      8
+    );
+
+  }
+
+  else if(
+    dog.vy<0
+  ){
+
+    limb(
+      -20,
+      8,
+      25,
+      .95,
+      8
+    );
+
+    limb(
+      18,
+      8,
+      27,
+      -1.03,
+      8
+    );
+
+  }
+
+  else{
+
+    limb(
+      -18,
+      10,
+      21,
+      .52,
+      8
+    );
+
+    limb(
+      18,
+      10,
+      21,
+      -.55,
+      8
+    );
+
+  }
+
+
+  /* 体の影 */
+
+  ctx.fillStyle=
+    "rgba(0,0,0,.08)";
+
+  rr(
+    -28,
+    -14,
+    60,
+    32,
+    16
+  );
+
+  ctx.fill();
+
+
+  /* 胴体 */
+
+  const bodyGrad=
+    ctx.createLinearGradient(
+      0,
+      -18,
+      0,
+      18
+    );
+
+  bodyGrad.addColorStop(
+    0,
+    "#ffffff"
+  );
+
+  bodyGrad.addColorStop(
+    1,
+    "#e9e9e9"
+  );
+
+  ctx.fillStyle=
+    bodyGrad;
+
+  rr(
+    -30,
+    -17,
+    62,
+    33,
+    16
+  );
+
+  ctx.fill();
+
+
+  /* 胸の毛 */
+
+  ctx.fillStyle=
+    "#f7f7f7";
+
+  ctx.beginPath();
+
+  ctx.arc(
+    -19,
+    4,
+    13,
+    0,
+    Math.PI*2
+  );
+
+  ctx.fill();
+
+
+  /* 首の毛 */
+
+  ctx.beginPath();
+
+  ctx.arc(
+    20,
+    -5,
+    13,
+    0,
+    Math.PI*2
+  );
+
+  ctx.fill();
+
+
+  /* 頭 */
+
+  ctx.save();
+
+  const headTilt=
+    !dog.onGround
+    ?
+    Math.max(
+      -.12,
+      Math.min(
+        .12,
+        -dog.vy*.007
+      )
+    )
+    :
+    Math.sin(
+      dog.phase
+    )*.025;
+
+
+  ctx.translate(
+    27,
+    -16
+  );
+
+  ctx.rotate(
+    headTilt
+  );
+
+
+  /* 耳 */
+
+  ctx.fillStyle=
+    "#dedede";
+
+  ctx.beginPath();
+
+  ctx.ellipse(
+    -10,
+    -1,
+    8,
+    17,
+    -.4,
+    0,
+    Math.PI*2
+  );
+
+  ctx.fill();
+
+
+  ctx.beginPath();
+
+  ctx.ellipse(
+    7,
+    -2,
+    7,
+    15,
+    .38,
+    0,
+    Math.PI*2
+  );
+
+  ctx.fill();
+
+
+  /* 顔 */
+
+  ctx.fillStyle=
+    "#fbfbfb";
