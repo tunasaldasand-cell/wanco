@@ -201,6 +201,13 @@ if(!dog.ground){
   x.fillRect(a+35,b+34,7,10);
 }
 }
+function loop(t){
+  let dt=t-(last||t);
+  last=t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
 requestAnimationFrame(loop);
 </script>
 </body>
