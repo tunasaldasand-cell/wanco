@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>わんこジャンプ</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9edcff;font-family:-apple-system,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+.card{background:#fff;padding:25px;border-radius:25px;text-align:center;width:280px;box-shadow:0 10px 30px #0004}
+button{font-size:22px;font-weight:bold;color:white;background:#ff9418;border:0;border-radius:30px;padding:15px 30px}
+#score{position:fixed;top:20px;left:20px;font-size:20px;font-weight:bold}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="score">SCORE 0</div>
+
+<div id="ui">
+<div class="card">
+<h1>🐶 わんこジャンプ</h1>
+<p>画面をタップして<br>木箱をよけよう！</p>
+<button id="start">ゲームスタート</button>
+</div>
+</div>
+
+<script>
+const c=document.getElementById("game");
+const x=c.getContext("2d");
+const ui=document.getElementById("ui");
+const sc=document.getElementById("score");
+
+let W,H,g,play=false,score=0,boxes=[],timer=0,last=0;
+let dog={x:60,y:0,w:48,h:42,v:0,ground:true};
+
+function size(){
+ let d=devicePixelRatio||1;
+ W=innerWidth;H=innerHeight;
+ c.width=W*d;c.height=H*d;
+ x.setTransform(d,0,0,d,0,0);
+ g=H*.78;
+ dog.y=g-dog.h;
+}
+size();
+addEventListener("resize",size);
+
+function start(){
+ score=0;boxes=[];timer=50;
+ dog.y=g-dog.h;dog.v=0;dog.ground=true;
+ play=true;ui.style.display="none";
+}
+
+document.getElementById("start").onclick=start;
+
+function jump(){
+ if(play&&dog.ground){
+  dog.v=-15;
+  dog.ground=false;
+ }
+}
+c.addEventListener("pointerdown",jump);
+
+function end(){
+ play=false;
+ ui.innerHTML='<div class="card"><h1>🐶 '+Math.floor(score)+'点！</h1><p>もう一度挑戦！</p><button onclick="location.reload()">もう一度</button></div>';
+ ui.style.display="flex";
+}
+
+function update(dt){
+ if(!play)return;
+ let f=Math.min(dt/16.7,2);
+
+ dog.v+=.85*f;
+ dog.y+=dog.v*f;
+
+ if(dog.y>=g-dog.h){
+  dog.y=g-dog.h;
+  dog.v=0;
+  dog.ground=true;
+ }
+
+ timer-=f;
+ if(timer<0){
+  let h=35+Math.random()*30;
+  boxes.push({x:W+20,y:g-h,w:35,h:h});
+  timer=65+Math.random()*40;
+ }
+
+ for(let b of boxes){
+  b.x-=6*f;
+  if(dog.x<b.x+b.w &&
+     dog.x+dog.w>b.x &&
+     dog.y<b.y+b.h &&
+     dog.y+dog.h>b.y) end();
+ }
+
+ boxes=boxes.filter(b=>b.x>-50);
+ score+=.04*f;
+ sc.textContent="SCORE "+Math.floor(score);
+}
+
+function draw(){
+ let sky=x.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,"#82d7ff");
+ sky.addColorStop(.75,"#e8f9ff");
+ sky.addColorStop(.751,"#91d45d");
+ sky.addColorStop(1,"#62ad3e");
+ x.fillStyle=sky;x.fillRect(0,0,W,H);
+
+ x.fillStyle="#55a037";
+ x.fillRect(0,g,W,H-g);
+
+ for(let b of boxes){
+  x.fillStyle="#a96328";
+  x.fillRect(b.x,b.y,b.w,b.h);
+  x.strokeStyle="#663817";
+  x.lineWidth=3;
+  x.strokeRect(b.x,b.y,b.w,b.h);
+ }
+
+ let a=dog.x,b=dog.y;
+
+ x.fillStyle="#fff";
+ x.beginPath();
+ x.roundRect(a+8,b+12,36,25,10);
+ x.fill();
+
+ x.beginPath();
+ x.arc(a+16,b+14,14,0,Math.PI*2);
+ x.fill();
+
+ x.fillStyle="#ddd";
+ x.beginPath();
+ x.ellipse(a+7,b+13,6,12,-.3,0,Math.PI*2);
+ x.fill();
+
+ x.fillStyle="#111";
+ x.beginPath();
+ x.arc(a+20,b+11,2,0,Math.PI*2);
+ x.fill();
+
+ x.beginPath();
+ x.arc(a+28,b+16,3,0,Math.PI*2);
+ x.fill();
+
+ x.fillStyle="#eee";
+ x.fillRect(a+15,b+34,7,10);
+ x.fillRect(a+35,b+34,7,10);
+}
+
+function loop(t){
+ let dt=t-(last||t);
+ last=t;
+ update(dt);
+ draw();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
